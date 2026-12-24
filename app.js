@@ -1,16 +1,27 @@
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 10;
+const REFRESH_MS = 15000;
 const TAG = { '제보됨': 'tag-new', '확인 중': 'tag-check', '회수 완료': 'tag-done' };
 const $ = (id) => document.getElementById(id);
 const tabs = [...document.querySelectorAll('[data-tab]')];
 
 let posts = [];
 let tab = '전체';
-let limit = PAGE_SIZE;
+let words = [];
+let page = 1;
+let openId = null;
+let lastText = null;
 
-function el(tag, className, text) {
+function el(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text) node.textContent = text;
+  node.append(...children);
+  return node;
+}
+
+function button(label, onclick, className) {
+  const node = el('button', className, label);
+  node.type = 'button';
+  node.onclick = onclick;
   return node;
 }
 
@@ -47,15 +58,24 @@ const COLUMNS = [
   ['item', /물품/]
 ];
 
-// "2026. 12. 23 오후 3:12:05", "2026-12-23", "12/23/2026 15:12:05"
+// "2026. 12. 23 오후 3:12:05", "2026-12-23 15:12", "12/23/2026 15:12:05" → "2026-12-23 15:12"
 function toDate(value) {
-  let m = value.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
-  if (!m) {
+  let day = value.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  if (!day) {
     const us = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     if (!us) return '';
-    m = [0, us[3], us[1], us[2]];
+    day = [0, us[3], us[1], us[2]];
   }
-  return [m[1], m[2].padStart(2, '0'), m[3].padStart(2, '0')].join('-');
+  const two = (n) => String(n).padStart(2, '0');
+  const time = value.match(/(\d{1,2}):(\d{2})/);
+  let text = [day[1], two(day[2]), two(day[3])].join('-');
+  if (time) {
+    let hour = Number(time[1]);
+    if (/오후|PM/i.test(value)) hour = hour % 12 + 12;
+    else if (/오전|AM/i.test(value)) hour %= 12;
+    text += ' ' + two(hour) + ':' + time[2];
+  }
+  return text;
 }
 
 function fromSheet(text) {
@@ -73,121 +93,142 @@ function fromSheet(text) {
       post.date = toDate(post.date || '');
       return post;
     })
-    .filter((p) => p.item && p.status !== '숨김');
+    .filter((p) => p.item);
 }
 
 /* ---------- 화면 그리기 ---------- */
 
-function dateNode(date) {
-  const node = el('span', 'date');
-  const [y, m, d] = date.split('-');
-  if (d) node.append(el('span', 'year', y + '.'), m + '.' + d);
-  return node;
-}
+function viewRow(post) {
+  const body = el('tbody');
+  const add = (name, value) => body.append(el('tr', '', el('th', '', name), el('td', '', value)));
+  add('발견 위치', post.place || '-');
+  add('발견 시간', post.found || '-');
+  if (post.memo) add('내용', post.memo);
+  add('등록일시', post.date || '-');
+  if (post.note) add('처리 현황', post.note);
 
-function detailNode(post) {
-  const box = el('div', 'detail');
-  const dl = el('dl');
-  const lines = [
-    ['발견 위치', post.place || '적지 않음'],
-    ['발견 시간', post.found || '적지 않음'],
-    ['내용', post.memo],
-    ['처리 현황', post.note]
-  ];
-  for (const [name, value] of lines) {
-    if (value) dl.append(el('dt', '', name), el('dd', '', value));
-  }
-  const photo = el('div', 'photo', '등록된 사진 없음');
+  const photo = el('div', 'photo', '사진 없음');
   if (/^https:\/\//.test(post.photo || '')) {
     const img = el('img');
     img.alt = post.item + ' 사진';
-    img.onload = () => photo.replaceChildren(img);
+    img.onload = () => photo.replaceWith(img);
     img.src = post.photo;
   }
-  box.append(dl, photo);
-  return box;
+  add('사진', photo);
+
+  const cell = el('td', '', el('table', '', body), button('닫기', () => toggle(post.id), 'close'));
+  cell.colSpan = 3;
+  const row = el('tr', 'view', cell);
+  row.id = 'view';
+  return row;
 }
 
-function rowNode(post, index) {
-  const li = el('li');
-  const row = el('button', 'row');
-  row.type = 'button';
-  row.setAttribute('aria-expanded', 'false');
+function postRow(post) {
+  const open = post.id === openId;
+  const title = button(post.item);
+  if (post.place) title.append(' ', el('span', '', `(${post.place})`));
+  title.dataset.id = post.id;
+  title.setAttribute('aria-expanded', String(open));
+  if (open) title.setAttribute('aria-controls', 'view');
+  const row = el('tr', open ? 'post open' : 'post',
+    el('td', '', el('span', 'tag ' + TAG[post.status], post.status)),
+    el('td', '', title),
+    el('td', '', post.date.slice(0, 10)));
+  row.onclick = () => toggle(post.id);
+  return row;
+}
 
-  const text = el('span', 'text');
-  text.append(el('span', 'item', post.item));
-  if (post.place) text.append(el('span', 'place', post.place));
-  row.append(el('span', 'tag ' + TAG[post.status], post.status), text, dateNode(post.date), el('span', 'arrow'));
+function toggle(id) {
+  openId = openId === id ? null : id;
+  render();
+  document.querySelector(`[data-id="${id}"]`).focus({ preventScroll: true });
+}
 
-  row.onclick = () => {
-    const open = row.getAttribute('aria-expanded') === 'true';
-    row.setAttribute('aria-expanded', String(!open));
-    if (open) {
-      li.lastChild.remove();
-      row.removeAttribute('aria-controls');
-    } else {
-      const detail = detailNode(post);
-      detail.id = 'detail-' + index;
-      row.setAttribute('aria-controls', detail.id);
-      li.append(detail);
-    }
-  };
-  li.append(row);
-  return li;
+function noneRow(...content) {
+  const cell = el('td', '', ...content);
+  cell.colSpan = 3;
+  return el('tr', 'none', cell);
 }
 
 function render() {
-  const words = $('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = posts.filter((p) => {
-    const target = [p.item, p.place].join(' ').toLowerCase();
-    return words.every((w) => target.includes(w));
+    const target = `${p.item} ${p.place || ''}`.toLowerCase();
+    return (tab === '전체' || p.status === tab) && words.every((w) => target.includes(w));
   });
-  for (const button of tabs) {
-    const name = button.dataset.tab;
-    button.setAttribute('aria-pressed', String(name === tab));
-    button.lastElementChild.textContent = found.filter((p) => name === '전체' || p.status === name).length;
+  const last = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+  page = Math.min(page, last);
+
+  for (const b of tabs) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+  $('count').textContent = `전체 ${found.length}건 (${page}/${last}쪽)`;
+
+  const rows = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+    .flatMap((p) => (p.id === openId ? [postRow(p), viewRow(p)] : [postRow(p)]));
+  $('list').replaceChildren(...(rows.length ? rows
+    : [noneRow(words.length ? '검색 결과가 없습니다.' : '등록된 글이 없습니다.')]));
+
+  const go = (n) => () => { page = n; openId = null; render(); };
+  const first = Math.max(1, Math.min(page - 2, last - 4));
+  const numbers = [];
+  for (let n = first; n <= Math.min(last, first + 4); n++) {
+    const b = button(String(n), go(n));
+    b.setAttribute('aria-label', n + '쪽');
+    if (n === page) b.setAttribute('aria-current', 'page');
+    numbers.push(b);
   }
-  const shown = found.filter((p) => tab === '전체' || p.status === tab);
-  $('list').replaceChildren(...shown.slice(0, limit).map(rowNode));
-  $('more').hidden = shown.length <= limit;
-  $('message').textContent = shown.length ? ''
-    : words.length ? '검색 결과가 없습니다. 다른 물품명이나 위치로 찾아보세요.'
-    : '등록된 제보가 없습니다.';
+  const prev = button('이전', go(page - 1));
+  const next = button('다음', go(page + 1));
+  prev.disabled = page === 1;
+  next.disabled = page === last;
+  $('pages').replaceChildren(prev, ...numbers, next);
 }
 
-function show(list) {
+function show(list, isSample) {
   posts = list
-    .map((p) => ({ ...p, status: TAG[p.status] ? p.status : '제보됨' }))
+    .map((p, i) => ({ ...p, id: (isSample ? 's' : 'r') + i, status: p.status === '숨김' || TAG[p.status] ? p.status : '제보됨' }))
+    .filter((p) => p.status !== '숨김')
     .reverse()
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    .sort((a, b) => b.date.localeCompare(a.date));
+  $('sample').hidden = !isSample;
   render();
 }
 
 async function load() {
-  if (!SHEET_CSV_URL) {
-    $('sample').hidden = !IS_SAMPLE;
-    return show(POSTS);
-  }
-  $('message').textContent = '제보 목록을 불러오는 중입니다.';
+  if (!SHEET_ID) return show(SAMPLES, true);
   try {
-    const res = await fetch(SHEET_CSV_URL);
+    const res = await fetch(
+      `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`,
+      { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    show(fromSheet(await res.text()));
+    const text = await res.text();
+    if (text === lastText) return;
+    const list = fromSheet(text);
+    lastText = text;
+    if (list.length) show(list, false);
+    else show(SAMPLES, true);
   } catch (error) {
     console.error(error);
-    const retry = el('button', '', '다시 불러오기');
-    retry.type = 'button';
-    retry.onclick = load;
-    $('message').replaceChildren('목록을 불러오지 못했습니다. ', retry);
+    // 이미 목록이 떠 있으면 그대로 두고 다음 차례에 다시 읽습니다.
+    if (lastText === null) {
+      $('list').replaceChildren(noneRow('목록을 불러오지 못했습니다.', el('br'), button('다시 불러오기', load)));
+    }
   }
 }
 
-for (const button of tabs) {
-  button.onclick = () => { tab = button.dataset.tab; limit = PAGE_SIZE; render(); };
-}
-$('search').oninput = () => { limit = PAGE_SIZE; render(); };
-$('more').onclick = () => { limit += PAGE_SIZE; render(); };
+for (const b of tabs) b.onclick = () => { tab = b.dataset.tab; page = 1; openId = null; render(); };
+
+$('search').onsubmit = (event) => {
+  event.preventDefault();
+  words = $('word').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  page = 1;
+  openId = null;
+  render();
+};
+// 검색어를 지우면 전체 목록으로 돌아갑니다.
+$('word').oninput = () => { if (!$('word').value && words.length) $('search').requestSubmit(); };
 
 new IntersectionObserver(([entry]) => { $('dock').hidden = entry.isIntersecting; }).observe($('report'));
 
+$('list').replaceChildren(noneRow('불러오는 중입니다.'));
 load();
+setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
