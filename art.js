@@ -124,7 +124,7 @@ const Art = (() => {
   }
 
   // { height, svg } — 너비는 늘 320
-  return function draw(item, seed) {
+  function draw(item, seed) {
     const kind = KINDS.find((k) => k.name.test(item));
     const roll = dice(item + seed);
     const count = Math.max(1, Number((item.match(/(\d+)\s*(개|자루|켤레)/) || [])[1]) || 1);
@@ -143,7 +143,11 @@ const Art = (() => {
     const floor = put(roll() * 50 - 25, roll() * 40 - 20, (roll() * 30 - 15).toFixed(1), `<g transform="scale(${side} 1)">${FLOOR[kind.floor]()}</g>`);
     return {
       height,
-      svg: `<svg viewBox="-160 ${-height / 2} 320 ${height}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${floor}${things.map((t) => shadow(t) + body(t)).join('')}</svg>`
+      svg: `<svg viewBox="-160 ${-height / 2} 320 ${height}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${floor}${things.map((t) => shadow(t) + `<g class="thing">${body(t)}</g>`).join('')}</svg>`
     };
-  };
+  }
+
+  // 물품이 없는 빈 코트
+  draw.empty = () => `<svg viewBox="-320 -90 640 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${put(70, -62, -9, FLOOR.mat(), 1.4)}</svg>`;
+  return draw;
 })();

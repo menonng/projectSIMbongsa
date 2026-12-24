@@ -8,6 +8,13 @@ let posts = [];
 let tab = '전체';
 let limit = PAGE_SIZE;
 let lastText = null;
+let known = null;   // 이미 본 글. 열어 둔 동안 새로 들어온 글을 알아보는 데 씁니다.
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function morph(change) {
+  if (document.startViewTransition && !calm.matches) return document.startViewTransition(change);
+  change();
+}
 
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
@@ -107,14 +114,15 @@ function picture(post) {
 const dayText = (date) => date ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일` : '';
 
 function card(post) {
-  const node = el('button', 'card ' + TAG[post.status],
-    picture(post),
+  const cover = picture(post);
+  const node = el('button', `card ${TAG[post.status]}${post.fresh ? ' fresh' : ''}`,
+    cover,
     el('strong', '', post.item),
     ...(post.place ? [el('span', 'place', post.place)] : []),
     el('span', 'foot', el('span', 'tag', post.status), el('span', 'day', dayText(post.date))));
   node.type = 'button';
   node.setAttribute('aria-haspopup', 'dialog');
-  node.onclick = () => openPost(post);
+  node.onclick = () => openPost(post, cover);
   return node;
 }
 
@@ -158,13 +166,21 @@ function render() {
   $('wall').replaceChildren(...shown.slice(0, limit).map(card));
   $('more').hidden = shown.length <= limit;
   if (shown.length) notice();
-  else notice(words.length ? '찾는 물품이 없습니다. 다른 이름으로 검색해 보세요.' : '아직 올라온 제보가 없습니다.');
+  else if (words.length) notice('찾는 물품이 없습니다. 다른 이름으로 검색해 보세요.');
+  else if (posts.length) notice(`'${tab}' 상태인 물품이 없습니다.`);
+  else {
+    const court = el('div', 'court');
+    court.innerHTML = Art.empty();
+    notice(court, el('strong', '', '아직 올라온 제보가 없습니다'), el('span', '', '코트나 복도에 놓인 공용 물품을 보셨다면 제보해 주세요.'));
+  }
+  $('notice').classList.toggle('blank', !posts.length && !words.length);
   arrange();
 }
 
 /* ---------- 글 하나 보기 ---------- */
 
-function openPost(post) {
+// 누른 글의 그림이 커지면서 열리고, 닫으면 제자리로 돌아갑니다.
+function openPost(post, cover) {
   const info = el('dl');
   const add = (name, value) => info.append(el('dt', '', name), el('dd', '', value));
   add('상태', el('span', 'tag', post.status));
@@ -177,30 +193,53 @@ function openPost(post) {
   title.id = 'post-title';
   const close = el('button', 'close', '닫기');
   close.type = 'button';
-  close.onclick = () => $('post').close();
-  const text = el('div', 'text', title, ...(post.memo ? [el('p', '', post.memo)] : []), info, close);
+  close.onclick = closePost;
+  const large = picture(post);
+  const hasPhoto = /^https:\/\//.test(post.photo || '');
+  const text = el('div', 'text', title, ...(post.memo ? [el('p', '', post.memo)] : []), info,
+    ...(hasPhoto ? [] : [el('small', '', '물품 종류를 나타낸 그림이며 실제 사진이 아닙니다.')]), close);
 
-  $('post').className = TAG[post.status];
-  $('post').replaceChildren(picture(post), text);
-  $('post').showModal();
-  $('post').scrollTop = 0;
+  $('post').cover = cover;
+  cover.classList.add('moving');
+  morph(() => {
+    cover.classList.remove('moving');
+    large.classList.add('moving');
+    $('post').className = TAG[post.status];
+    $('post').replaceChildren(large, text);
+    $('post').showModal();
+    $('post').scrollTop = 0;
+  });
 }
-$('post').onclick = (event) => { if (event.target === $('post')) $('post').close(); };
+
+function closePost() {
+  const { cover } = $('post');
+  const moving = morph(() => {
+    $('post').close();
+    cover.classList.add('moving');
+  });
+  const settle = () => cover.classList.remove('moving');
+  if (moving) moving.finished.finally(settle);
+  else settle();
+}
+$('post').onclick = (event) => { if (event.target === $('post')) closePost(); };
+$('post').oncancel = (event) => { event.preventDefault(); closePost(); };
 
 /* ---------- 불러오기 ---------- */
 
-function show(list, isSample) {
+function show(list) {
   posts = list
     .map((p) => ({ ...p, status: p.status === '숨김' || TAG[p.status] ? p.status : '제보됨' }))
     .filter((p) => p.status !== '숨김')
     .reverse()
-    .sort((a, b) => b.date.localeCompare(a.date));
-  $('sample').hidden = !isSample;
+    .sort((x, y) => y.date.localeCompare(x.date));
+  const key = (p) => p.date + p.item;
+  for (const p of posts) p.fresh = known !== null && !known.has(key(p));
+  known = new Set(posts.map(key));
   render();
+  for (const p of posts) p.fresh = false;
 }
 
 async function load() {
-  if (!SHEET_ID) return show(SAMPLES, true);
   try {
     const res = await fetch(
       `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`,
@@ -210,8 +249,7 @@ async function load() {
     if (text === lastText) return;
     const list = fromSheet(text);
     lastText = text;
-    if (list.length) show(list, false);
-    else show(SAMPLES, true);
+    show(list);
   } catch (error) {
     console.error(error);
     // 이미 글이 떠 있으면 그대로 두고 다음 차례에 다시 읽습니다.
@@ -223,6 +261,9 @@ async function load() {
     }
   }
 }
+
+for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => morph(() => Theme.set(b.dataset.mode));
+Theme.apply();
 
 for (const b of tabs) b.onclick = () => { tab = b.dataset.tab; limit = PAGE_SIZE; render(); };
 $('word').oninput = () => { limit = PAGE_SIZE; render(); };

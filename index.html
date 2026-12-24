@@ -5,16 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>체육관 물품 제보 게시판</title>
 <meta name="description" content="체육관 공용 물품의 분실 제보와 회수 현황을 확인하는 게시판입니다.">
+<meta name="theme-color" content="#E2BD8B">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="fonts/pretendard-gov.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header class="wrap">
-  <h1>체육관 물품 <span>제보 게시판</span></h1>
-  <a class="report" id="report" target="_blank" rel="noopener"
-     href="https://docs.google.com/forms/d/e/1FAIpQLSeoxuosuv5LSvbut5XCblrbiVwrV3XFjiqYCcuygtEIQ7YPIg/viewform">분실물 제보하기</a>
+<header>
+  <svg class="floor" aria-hidden="true">
+    <defs>
+      <pattern id="planks" width="96" height="340" patternUnits="userSpaceOnUse" patternTransform="rotate(-13) scale(.62)">
+        <path class="wood" d="M0 0H96V340H0Z"/><path class="wood2" d="M24 0H48V340H24ZM72 0H96V340H72Z"/>
+        <path class="joint" d="M0 60H24M24 250H48M48 140H72M72 310H96"/>
+      </pattern>
+    </defs>
+    <rect width="100%" height="100%" fill="url(#planks)"/>
+  </svg>
+  <svg class="lines" viewBox="0 0 1600 520" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <g transform="rotate(-13 1250 260)">
+      <path class="arc" d="M860-420V60A390 390 0 0 0 1640 60V-420"/>
+      <path class="paint" d="M1130-420H1370V150H1130Z"/>
+      <circle class="white" cx="1250" cy="150" r="120"/>
+      <path class="white" d="M1130-420V150H1370V-420"/>
+    </g>
+  </svg>
+  <div class="wrap">
+    <div class="modes" role="group" aria-label="화면 모드">
+      <button type="button" data-mode="auto" aria-pressed="true">자동</button>
+      <button type="button" data-mode="light" aria-pressed="false">밝게</button>
+      <button type="button" data-mode="dark" aria-pressed="false">어둡게</button>
+    </div>
+    <h1>체육관 물품 <span>제보 게시판</span></h1>
+    <a class="report" id="report" target="_blank" rel="noopener"
+       href="https://docs.google.com/forms/d/e/1FAIpQLSeoxuosuv5LSvbut5XCblrbiVwrV3XFjiqYCcuygtEIQ7YPIg/viewform">분실물 제보하기</a>
+  </div>
 </header>
 
 <main>
@@ -29,9 +56,8 @@
     </div>
 
     <div class="wall" id="wall"></div>
-    <p class="notice" id="notice" role="status">제보를 불러오는 중입니다.</p>
+    <div class="notice" id="notice" role="status">제보를 불러오는 중입니다.</div>
     <button type="button" class="more" id="more" hidden>더 보기</button>
-    <p class="sample" id="sample" hidden>지금 보이는 글은 예시입니다.</p>
   </div>
 </main>
 
@@ -51,7 +77,7 @@
 
 <dialog id="post" aria-labelledby="post-title"></dialog>
 
-<script src="posts.js"></script>
+<script src="config.js"></script>
 <script src="art.js"></script>
 <script src="app.js"></script>
 </body>
