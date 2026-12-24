@@ -1,27 +1,18 @@
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 24;
 const REFRESH_MS = 15000;
-const TAG = { '제보됨': 'tag-new', '확인 중': 'tag-check', '회수 완료': 'tag-done' };
+const TAG = { '제보됨': 'new', '확인 중': 'check', '회수 완료': 'done' };
 const $ = (id) => document.getElementById(id);
 const tabs = [...document.querySelectorAll('[data-tab]')];
 
 let posts = [];
 let tab = '전체';
-let words = [];
-let page = 1;
-let openId = null;
+let limit = PAGE_SIZE;
 let lastText = null;
 
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   node.append(...children);
-  return node;
-}
-
-function button(label, onclick, className) {
-  const node = el('button', className, label);
-  node.type = 'button';
-  node.onclick = onclick;
   return node;
 }
 
@@ -96,95 +87,111 @@ function fromSheet(text) {
     .filter((p) => p.item);
 }
 
-/* ---------- 화면 그리기 ---------- */
+/* ---------- 벽 ---------- */
 
-function viewRow(post) {
-  const body = el('tbody');
-  const add = (name, value) => body.append(el('tr', '', el('th', '', name), el('td', '', value)));
-  add('발견 위치', post.place || '-');
-  add('발견 시간', post.found || '-');
-  if (post.memo) add('내용', post.memo);
-  add('등록일시', post.date || '-');
-  if (post.note) add('처리 현황', post.note);
-
-  const photo = el('div', 'photo', '사진 없음');
+// 사진이 있으면 사진을, 없으면 물품 그림을 넣습니다.
+function picture(post) {
+  const box = el('div', 'picture');
+  const art = Art(post.item, post.date);
+  box.innerHTML = art.svg;
+  box.style.aspectRatio = `320 / ${art.height}`;
   if (/^https:\/\//.test(post.photo || '')) {
     const img = el('img');
     img.alt = post.item + ' 사진';
-    img.onload = () => photo.replaceWith(img);
+    img.onload = () => { box.replaceChildren(img); box.style.aspectRatio = ''; arrange(); };
     img.src = post.photo;
   }
-  add('사진', photo);
-
-  const cell = el('td', '', el('table', '', body), button('닫기', () => toggle(post.id), 'close'));
-  cell.colSpan = 3;
-  const row = el('tr', 'view', cell);
-  row.id = 'view';
-  return row;
+  return box;
 }
 
-function postRow(post) {
-  const open = post.id === openId;
-  const title = button(post.item);
-  if (post.place) title.append(' ', el('span', '', `(${post.place})`));
-  title.dataset.id = post.id;
-  title.setAttribute('aria-expanded', String(open));
-  if (open) title.setAttribute('aria-controls', 'view');
-  const row = el('tr', open ? 'post open' : 'post',
-    el('td', '', el('span', 'tag ' + TAG[post.status], post.status)),
-    el('td', '', title),
-    el('td', '', post.date.slice(0, 10)));
-  row.onclick = () => toggle(post.id);
-  return row;
+const dayText = (date) => date ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일` : '';
+
+function card(post) {
+  const node = el('button', 'card ' + TAG[post.status],
+    picture(post),
+    el('strong', '', post.item),
+    ...(post.place ? [el('span', 'place', post.place)] : []),
+    el('span', 'foot', el('span', 'tag', post.status), el('span', 'day', dayText(post.date))));
+  node.type = 'button';
+  node.setAttribute('aria-haspopup', 'dialog');
+  node.onclick = () => openPost(post);
+  return node;
 }
 
-function toggle(id) {
-  openId = openId === id ? null : id;
-  render();
-  document.querySelector(`[data-id="${id}"]`).focus({ preventScroll: true });
+// 가장 짧은 줄 아래에 차례로 붙입니다.
+function arrange() {
+  const wall = $('wall');
+  const cards = [...wall.children];
+  const width = wall.clientWidth;
+  const gap = width < 700 ? 10 : 20;
+  const columns = width < 700 ? 2 : width < 1000 || cards.length < 9 ? 3 : 4;
+  const size = (width - gap * (columns - 1)) / columns;
+  const bottoms = Array(columns).fill(0);
+  for (const node of cards) node.style.width = size + 'px';
+  const heights = cards.map((node) => node.offsetHeight);
+  cards.forEach((node, i) => {
+    const column = bottoms.indexOf(Math.min(...bottoms));
+    node.style.left = column * (size + gap) + 'px';
+    node.style.top = bottoms[column] + 'px';
+    bottoms[column] += heights[i] + gap;
+  });
+  wall.style.height = Math.max(0, ...bottoms) + 'px';
 }
 
-function noneRow(...content) {
-  const cell = el('td', '', ...content);
-  cell.colSpan = 3;
-  return el('tr', 'none', cell);
+function notice(...content) {
+  $('notice').replaceChildren(...content);
+  $('notice').hidden = !content.length;
 }
 
 function render() {
+  const words = $('word').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = posts.filter((p) => {
     const target = `${p.item} ${p.place || ''}`.toLowerCase();
-    return (tab === '전체' || p.status === tab) && words.every((w) => target.includes(w));
+    return words.every((w) => target.includes(w));
   });
-  const last = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
-  page = Math.min(page, last);
-
-  for (const b of tabs) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
-  $('count').textContent = `전체 ${found.length}건 (${page}/${last}쪽)`;
-
-  const rows = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-    .flatMap((p) => (p.id === openId ? [postRow(p), viewRow(p)] : [postRow(p)]));
-  $('list').replaceChildren(...(rows.length ? rows
-    : [noneRow(words.length ? '검색 결과가 없습니다.' : '등록된 글이 없습니다.')]));
-
-  const go = (n) => () => { page = n; openId = null; render(); };
-  const first = Math.max(1, Math.min(page - 2, last - 4));
-  const numbers = [];
-  for (let n = first; n <= Math.min(last, first + 4); n++) {
-    const b = button(String(n), go(n));
-    b.setAttribute('aria-label', n + '쪽');
-    if (n === page) b.setAttribute('aria-current', 'page');
-    numbers.push(b);
+  const inTab = (name) => found.filter((p) => name === '전체' || p.status === name);
+  for (const b of tabs) {
+    b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+    b.lastElementChild.textContent = inTab(b.dataset.tab).length;
   }
-  const prev = button('이전', go(page - 1));
-  const next = button('다음', go(page + 1));
-  prev.disabled = page === 1;
-  next.disabled = page === last;
-  $('pages').replaceChildren(prev, ...numbers, next);
+  const shown = inTab(tab);
+  $('wall').replaceChildren(...shown.slice(0, limit).map(card));
+  $('more').hidden = shown.length <= limit;
+  if (shown.length) notice();
+  else notice(words.length ? '찾는 물품이 없습니다. 다른 이름으로 검색해 보세요.' : '아직 올라온 제보가 없습니다.');
+  arrange();
 }
+
+/* ---------- 글 하나 보기 ---------- */
+
+function openPost(post) {
+  const info = el('dl');
+  const add = (name, value) => info.append(el('dt', '', name), el('dd', '', value));
+  add('상태', el('span', 'tag', post.status));
+  add('발견 위치', post.place || '적지 않음');
+  add('발견 시간', post.found || '적지 않음');
+  add('등록일', post.date || '적지 않음');
+  if (post.note) add('처리 현황', post.note);
+
+  const title = el('h2', '', post.item);
+  title.id = 'post-title';
+  const close = el('button', 'close', '닫기');
+  close.type = 'button';
+  close.onclick = () => $('post').close();
+  const text = el('div', 'text', title, ...(post.memo ? [el('p', '', post.memo)] : []), info, close);
+
+  $('post').className = TAG[post.status];
+  $('post').replaceChildren(picture(post), text);
+  $('post').showModal();
+  $('post').scrollTop = 0;
+}
+$('post').onclick = (event) => { if (event.target === $('post')) $('post').close(); };
+
+/* ---------- 불러오기 ---------- */
 
 function show(list, isSample) {
   posts = list
-    .map((p, i) => ({ ...p, id: (isSample ? 's' : 'r') + i, status: p.status === '숨김' || TAG[p.status] ? p.status : '제보됨' }))
+    .map((p) => ({ ...p, status: p.status === '숨김' || TAG[p.status] ? p.status : '제보됨' }))
     .filter((p) => p.status !== '숨김')
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -207,28 +214,29 @@ async function load() {
     else show(SAMPLES, true);
   } catch (error) {
     console.error(error);
-    // 이미 목록이 떠 있으면 그대로 두고 다음 차례에 다시 읽습니다.
+    // 이미 글이 떠 있으면 그대로 두고 다음 차례에 다시 읽습니다.
     if (lastText === null) {
-      $('list').replaceChildren(noneRow('목록을 불러오지 못했습니다.', el('br'), button('다시 불러오기', load)));
+      const retry = el('button', '', '다시 불러오기');
+      retry.type = 'button';
+      retry.onclick = load;
+      notice('제보를 불러오지 못했습니다.', retry);
     }
   }
 }
 
-for (const b of tabs) b.onclick = () => { tab = b.dataset.tab; page = 1; openId = null; render(); };
+for (const b of tabs) b.onclick = () => { tab = b.dataset.tab; limit = PAGE_SIZE; render(); };
+$('word').oninput = () => { limit = PAGE_SIZE; render(); };
+$('more').onclick = () => { limit += PAGE_SIZE; render(); };
 
-$('search').onsubmit = (event) => {
-  event.preventDefault();
-  words = $('word').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  page = 1;
-  openId = null;
-  render();
-};
-// 검색어를 지우면 전체 목록으로 돌아갑니다.
-$('word').oninput = () => { if (!$('word').value && words.length) $('search').requestSubmit(); };
-
+let lastWidth = 0;
+new ResizeObserver(([entry]) => {
+  if (entry.contentRect.width === lastWidth) return;
+  lastWidth = entry.contentRect.width;
+  arrange();
+}).observe($('wall'));
+document.fonts.addEventListener('loadingdone', arrange);
 new IntersectionObserver(([entry]) => { $('dock').hidden = entry.isIntersecting; }).observe($('report'));
 
-$('list').replaceChildren(noneRow('불러오는 중입니다.'));
 load();
 setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
