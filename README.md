@@ -8,6 +8,7 @@
 | `style.css` | 디자인 |
 | `posts.js` | 응답 시트 번호, 예시 글 |
 | `app.js` | 시트 읽기, 목록, 탭, 검색, 쪽 이동 |
+| `fonts/` | Pretendard GOV 글꼴 (SIL OFL 1.1) |
 
 ## 사이트 공개
 
