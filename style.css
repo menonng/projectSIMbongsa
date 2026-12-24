@@ -56,12 +56,13 @@ ul { list-style: none; }
 /* 제목 */
 header { position: relative; background: var(--bg); }
 header .wrap { padding-bottom: 24px; }
-/* --pull: 맨 위에서 당긴 만큼 배너가 늘어나는 높이 (stretch.js) */
-.banner { display: block; height: calc(min(53.2vw, 280px) + var(--pull, 0px)); overflow: hidden; }
-.banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 사진은 위쪽 하늘까지 이어져 있고, 평소에는 아래쪽만 보인다.
+   --pull: 맨 위에서 당겨 더 펼친 높이 (stretch.js) */
+.banner { position: relative; display: block; height: calc(min(53.2vw, 330px) + var(--pull, 0px)); overflow: hidden; }
+.banner img { position: absolute; bottom: 0; left: 0; width: 100%; height: 140.625vw; object-fit: cover; object-position: 50% 100%; }
 [data-theme="dark"] .banner img { filter: brightness(.55); }
 
-.modes { position: absolute; top: 14px; display: flex; width: max-content; padding: 0 4px; background: var(--bg); border-radius: 6px; }
+.modes { position: absolute; top: calc(14px + var(--pull, 0px)); display: flex; width: max-content; padding: 0 4px; background: var(--bg); border-radius: 6px; }
 .modes button { min-height: 44px; padding: 0 11px; font-size: 14px; color: var(--ink-sub); }
 .modes button[aria-pressed="true"] { font-weight: 700; color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
@@ -196,10 +197,10 @@ footer li { margin-top: 6px; }
 @media (min-width: 720px) {
   .wrap { padding-left: 32px; padding-right: 32px; }
   header { overflow: hidden; }
-  header .wrap { position: relative; padding-top: 24px; padding-bottom: calc(44px + var(--pull, 0px)); }
+  header .wrap { position: relative; padding-top: calc(24px + var(--pull, 0px)); padding-bottom: 44px; }
   .banner { position: absolute; inset: 0; height: 100%; }
-  .banner img { object-position: 35% 100%; }
-  .modes { top: 24px; }
+  .banner img { height: max(644px, 33.4vw); object-position: 35% 100%; }
+  .modes { top: calc(24px + var(--pull, 0px)); }
   h1 { margin-top: 84px; font-size: 60px; }
   h1 span { display: block; }
   header .report { width: max-content; margin-top: 26px; }

@@ -1,74 +1,81 @@
-// 맨 위에서 화면을 더 당기면 배너가 늘어났다가, 놓으면 제자리로 돌아온다.
+// 맨 위에서 화면을 더 당기면 배너가 위로 이어지고, 당긴 만큼 그대로 남는다.
 (() => {
   const root = document.documentElement;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const MAX = 240;            // 최대로 늘어나는 높이(px)
-  let pull = 0, speed = 0, frame = 0, start = null, held = false, wheelEnd = 0;
+  const banner = document.querySelector('.banner'), photo = banner.querySelector('img');
+  let pull = 0, frame = 0, start = null, held = false, speed = 0, last = null, goal = 0;
 
+  // 사진이 남아 있는 만큼만 펼친다
+  const max = () => Math.max(0, photo.offsetHeight - (banner.offsetHeight - pull));
   const show = (value) => {
-    pull = value;
-    if (value) root.style.setProperty('--pull', value.toFixed(1) + 'px');
-    else root.style.removeProperty('--pull');
+    pull = Math.min(max(), Math.max(0, value));
+    root.style.setProperty('--pull', pull.toFixed(1) + 'px');
   };
-  // 많이 당길수록 뻑뻑해진다
-  const rubber = (distance) => MAX * (1 - 1 / (distance * .6 / MAX + 1));
-  const blocked = () => calm.matches || document.querySelector('dialog[open]') || (window.visualViewport && visualViewport.scale > 1.01);
+  const stop = () => { cancelAnimationFrame(frame); goal = pull; };
+  const blocked = () => document.querySelector('dialog[open]') || (window.visualViewport && visualViewport.scale > 1.01);
 
-  function release() {
-    held = false;
-    cancelAnimationFrame(frame);
-    let last = performance.now();
-    speed = 0;
+  // 손을 뗀 뒤에도 미끄러지듯 조금 더 올라간다
+  function glide() {
+    let before = performance.now();
     const step = (now) => {
-      const dt = Math.min(.032, (now - last) / 1000);
-      last = now;
-      speed += (-260 * pull - 26 * speed) * dt;
-      const next = pull + speed * dt;
-      if (next < .5 && Math.abs(speed) < 20 || next < 0) return show(0);
-      show(next);
-      frame = requestAnimationFrame(step);
+      const dt = Math.min(32, now - before);
+      before = now;
+      show(pull + speed * dt);
+      speed *= Math.exp(-dt / 260);
+      if (speed > .03 && pull < max()) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
   }
 
   // 손가락
   addEventListener('touchstart', (e) => {
-    start = e.touches.length === 1 && scrollY <= 0 && !blocked() ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-    if (!start && held) release();
+    stop();
+    held = false;
+    speed = 0;
+    start = e.touches.length === 1 && scrollY <= 0 && !blocked()
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, pull } : null;
   }, { passive: true });
 
   addEventListener('touchmove', (e) => {
     if (!start) return;
-    const dx = e.touches[0].clientX - start.x, dy = e.touches[0].clientY - start.y;
+    const { clientX, clientY } = e.touches[0];
+    const dx = clientX - start.x, dy = clientY - start.y;
     if (!held) {
-      if (dy <= 0 || Math.abs(dx) > dy || scrollY > 0) { if (Math.hypot(dx, dy) > 4) start = null; return; }
-      if (!e.cancelable) { start = null; return; }
-      cancelAnimationFrame(frame);
+      // 아래로 내리는 중이거나 더 펼칠 것이 없으면 평소처럼 스크롤한다
+      if (dy <= 0 || Math.abs(dx) > dy || scrollY > 0 || !e.cancelable || pull >= max()) {
+        if (Math.hypot(dx, dy) > 4) start = null;
+        return;
+      }
       held = true;
+      last = null;
     }
-    if (e.cancelable) e.preventDefault();
-    show(rubber(Math.max(0, dy)));
+    e.preventDefault();
+    const now = performance.now();
+    if (last && now > last.t) speed = speed * .4 + (clientY - last.y) / (now - last.t) * .6;
+    last = { y: clientY, t: now };
+    show(start.pull + dy);
+    scrollTo(0, Math.max(0, -dy));
   }, { passive: false });
 
-  const end = () => { start = null; if (held) release(); };
+  const end = () => {
+    if (held && speed > .1 && performance.now() - last.t < 80 && !matchMedia('(prefers-reduced-motion: reduce)').matches) glide();
+    start = null;
+    held = false;
+  };
   addEventListener('touchend', end);
   addEventListener('touchcancel', end);
 
   // 마우스 휠과 트랙패드
-  let wheel = 0;
   addEventListener('wheel', (e) => {
-    if (e.ctrlKey || e.deltaY >= 0 || scrollY > 0 || blocked()) return;
-    if (!pull) wheel = 0;
+    if (e.ctrlKey || blocked()) return;
+    if (e.deltaY >= 0 || scrollY > 0) return stop();
     cancelAnimationFrame(frame);
-    const px = -e.deltaY * (e.deltaMode === 1 ? 16 : 1);
-    wheel = Math.min(700, wheel + Math.min(px, 120) * .7);
-    const goal = rubber(wheel);
+    goal = Math.min(max(), Math.max(goal, pull) - e.deltaY * (e.deltaMode === 1 ? 16 : 1));
     const ease = () => {
-      show(pull + (goal - pull) * .25);
-      if (goal - pull > .5) frame = requestAnimationFrame(ease);
+      show(goal - pull < .5 ? goal : pull + (goal - pull) * .22);
+      if (pull < goal) frame = requestAnimationFrame(ease);
     };
     frame = requestAnimationFrame(ease);
-    clearTimeout(wheelEnd);
-    wheelEnd = setTimeout(() => { wheel = 0; release(); }, 130);
   }, { passive: true });
+
+  addEventListener('resize', () => { if (pull) { stop(); show(pull); } });
 })();

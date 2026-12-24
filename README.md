@@ -8,7 +8,7 @@
 | `style.css` | 디자인 |
 | `config.js` | 응답 시트 번호 |
 | `theme.js` | 밝은 모드와 어두운 모드 |
-| `stretch.js` | 맨 위에서 당기면 늘어나는 배너 |
+| `stretch.js` | 맨 위에서 당기면 위로 이어지는 배너 |
 | `art.js` | 물품 그림 |
 | `app.js` | 시트 읽기, 글 배치, 탭, 검색, 상세 보기 |
 | `images/` | 머리글 벽화 배너 (`banner-wide.webp` PC, `banner-small.webp` 휴대폰), 유럽연합 공식 AI 표시 아이콘 (`ai-label.svg`) |
