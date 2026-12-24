@@ -14,6 +14,8 @@
 | `images/` | 머리글 벽화 배너 (`banner-wide.webp` PC, `banner-small.webp` 휴대폰), 유럽연합 공식 AI 표시 아이콘 (`ai-label.svg`) |
 | `fonts/` | Pretendard GOV 글꼴 (SIL OFL 1.1) |
 
+`index.html`에서 파일 이름 뒤에 붙은 `?v=…`는 버전입니다. 디자인, 동작, 사진 파일을 고치면 이 숫자도 함께 바꿔야 방문자 화면에 예전 파일이 섞이지 않습니다.
+
 ## 사이트 공개
 
 1. 저장소의 **Settings → Pages**로 이동합니다.
