@@ -2,7 +2,7 @@
 // 첫 화면이 번쩍이지 않도록 <head>에서 먼저 실행합니다.
 const Theme = (() => {
   const KEY = 'theme';
-  const BAR = { light: '#E2BD8B', dark: '#2B2621' };   // 브라우저 주소창 색
+  const BAR = { light: '#B3CAF2', dark: '#626F85' };   // 브라우저 주소창 색
   const system = matchMedia('(prefers-color-scheme: dark)');
   let mode = 'auto';
 

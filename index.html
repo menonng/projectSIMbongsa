@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>체육관 물품 제보 게시판</title>
 <meta name="description" content="체육관 공용 물품의 분실 제보와 회수 현황을 확인하는 게시판입니다.">
-<meta name="theme-color" content="#E2BD8B">
+<meta name="theme-color" content="#B3CAF2">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <script src="theme.js"></script>
@@ -15,23 +15,10 @@
 <body>
 
 <header>
-  <svg class="floor" aria-hidden="true">
-    <defs>
-      <pattern id="planks" width="96" height="340" patternUnits="userSpaceOnUse" patternTransform="rotate(-13) scale(.62)">
-        <path class="wood" d="M0 0H96V340H0Z"/><path class="wood2" d="M24 0H48V340H24ZM72 0H96V340H72Z"/>
-        <path class="joint" d="M0 60H24M24 250H48M48 140H72M72 310H96"/>
-      </pattern>
-    </defs>
-    <rect width="100%" height="100%" fill="url(#planks)"/>
-  </svg>
-  <svg class="lines" viewBox="0 0 1600 520" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-    <g transform="rotate(-13 1250 260)">
-      <path class="arc" d="M860-420V60A390 390 0 0 0 1640 60V-420"/>
-      <path class="paint" d="M1130-420H1370V150H1130Z"/>
-      <circle class="white" cx="1250" cy="150" r="120"/>
-      <path class="white" d="M1130-420V150H1370V-420"/>
-    </g>
-  </svg>
+  <picture class="banner">
+    <source media="(min-width: 720px)" srcset="images/banner-wide.webp" width="3189" height="620">
+    <img src="images/banner-small.webp" width="1120" height="596" alt="건물 외벽에 그려진 청룡과 적룡 벽화" fetchpriority="high">
+  </picture>
   <div class="wrap">
     <div class="modes" role="group" aria-label="화면 모드">
       <button type="button" data-mode="auto" aria-pressed="true">자동</button>

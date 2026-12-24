@@ -10,6 +10,7 @@
 | `theme.js` | 밝은 모드와 어두운 모드 |
 | `art.js` | 물품 그림 |
 | `app.js` | 시트 읽기, 글 배치, 탭, 검색, 상세 보기 |
+| `images/` | 머리글 벽화 배너 (`banner-wide.webp` PC, `banner-small.webp` 휴대폰) |
 | `fonts/` | Pretendard GOV 글꼴 (SIL OFL 1.1) |
 
 ## 사이트 공개
